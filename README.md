@@ -18,25 +18,23 @@ src/
 └── memoria.ipynb          # Memoria resumida del proyecto
 ```
 
-## Flujo de trabajo
+## Cómo se conectan los notebooks
 
-Los notebooks 01–14 documentan la carga, comprensión, limpieza, análisis e ingeniería de características. Las funciones comunes están en `src/utils/preparacion.py`.
+Los notebooks 01–16 documentan la carga, comprensión, limpieza, análisis, ingeniería y selección de características, además de las métricas.
 
-El notebook 00 genera las particiones comunes. Los notebooks 17–20 cargan esos mismos conjuntos mediante `cargar_particiones`; no vuelven a crear divisiones distintas ni leen el CSV original por su cuenta.
+El notebook 00 ejecuta la preparación común mediante `src/utils/preparacion.py`. Genera una única vez las particiones cronológicas locales. Los notebooks 17–20 cargan esos mismos conjuntos mediante `cargar_particiones`; no vuelven a crear divisiones distintas ni leen el CSV original por su cuenta.
 
-La división es cronológica:
-- 60 % entrenamiento.
-- 20 % validación.
-- 20 % prueba final.
+El notebook 18 guarda los hiperparámetros ajustados en un archivo local. Los notebooks 19 y 20 los reutilizan. El notebook 20 guarda el modelo final y su configuración en `src/model/production/`.
 
-Las características móviles se calculan usando únicamente observaciones anteriores. La prueba final no se utiliza para elegir variables, modelos ni umbrales.
-
-## Preparación
+## Orden de ejecución
 
 1. Coloca el CSV original en `src/data/originales/final_dataset_csv.csv`.
 2. Instala las dependencias desde la raíz: `pip install -r requirements.txt`.
-3. Ejecuta `src/notebooks/00_preparar_datos.ipynb` para generar los tres CSV locales.
-4. Ejecuta los notebooks en orden.
+3. Ejecuta los notebooks 01–16 en orden para documentar el análisis.
+4. Ejecuta `src/notebooks/00_preparar_datos.ipynb` para generar las particiones compartidas.
+5. Ejecuta los notebooks 17–20 en orden.
+
+La división es cronológica: 60 % entrenamiento, 20 % validación y 20 % prueba final. Las características móviles se calculan usando únicamente observaciones anteriores. La prueba final no se utiliza para elegir variables, modelos ni umbrales.
 
 Los CSV originales, preparados, los modelos entrenados y los resultados locales están excluidos de Git. No subas datos ni archivos derivados del conjunto de datos.
 
