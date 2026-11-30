@@ -1,0 +1,107 @@
+"""Pruebas unitarias de las funciones de preparación."""
+
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+import pandas as pd
+
+SRC = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(SRC))
+
+from utils.preparacion import (  # noqa: E402
+    cargar_datos_originales,
+    cargar_particiones,
+    crear_caracteristicas,
+    preparar_particiones,
+)
+
+
+def datos_ejemplo(n=20):
+    fechas = pd.date_range("2024-01-01", periods=n, freq="30s", tz="UTC")
+    datos = pd.DataFrame({
+        "createdAt": fechas,
+        "ground_truth": [0, 1, 0, 2, 0] * (n // 5),
+        "co2": range(n),
+        "humidity": [40 + i for i in range(n)],
+        "temperature_1": [20 + i / 10 for i in range(n)],
+        "temperature_2": [21 + i / 10 for i in range(n)],
+        "lux_1": [100 + i for i in range(n)],
+        "lux_2": [110 + i for i in range(n)],
+        "sound": [30 + i for i in range(n)],
+        "server_cur_current": [1 + i / 100 for i in range(n)],
+        "server_cur_power": [10 + i for i in range(n)],
+        "pfsense_cur_current": [2 + i / 100 for i in range(n)],
+        "pfsense_cur_power": [20 + i for i in range(n)],
+        "socket_cur_current": [3 + i / 100 for i in range(n)],
+        "socket_cur_power": [30 + i for i in range(n)],
+    })
+    return datos
+
+
+class TestPreparacion(unittest.TestCase):
+    def test_caracteristicas_temporales_y_sensoriales(self):
+        resultado = crear_caracteristicas(datos_ejemplo())
+        esperadas = {
+            "hora_sin", "hora_cos", "dia_semana_sin", "dia_semana_cos",
+            "co2_cambio", "co2_media_1min", "co2_desv_5min",
+        }
+        self.assertTrue(esperadas.issubset(resultado.columns))
+        self.assertEqual(len(resultado), 20)
+
+    def test_caracteristicas_no_usan_observaciones_futuras(self):
+        original = datos_ejemplo()
+        modificado = original.copy()
+        modificado.loc[10, "co2"] = 99999
+        a = crear_caracteristicas(original)
+        b = crear_caracteristicas(modificado)
+        columnas = ["co2_cambio", "co2_media_1min", "co2_media_5min"]
+        pd.testing.assert_series_equal(a.loc[:9, columnas[0]], b.loc[:9, columnas[0]])
+        for columna in columnas[1:]:
+            pd.testing.assert_series_equal(a.loc[:9, columna], b.loc[:9, columna])
+
+    def test_particiones_temporales_y_objetivo_binario(self):
+        X_train, X_val, X_test, y_train, y_val, y_test = preparar_particiones(
+            datos_ejemplo(), proporciones=(0.6, 0.2, 0.2)
+        )
+        self.assertEqual((len(X_train), len(X_val), len(X_test)), (12, 4, 4))
+        self.assertEqual((len(y_train), len(y_val), len(y_test)), (12, 4, 4))
+        self.assertEqual(set(pd.concat([y_train, y_val, y_test]).unique()), {0, 1})
+        self.assertEqual(list(X_train.columns), list(X_val.columns))
+        self.assertEqual(list(X_val.columns), list(X_test.columns))
+        self.assertNotIn("ground_truth", X_train.columns)
+        self.assertNotIn("createdAt", X_train.columns)
+        self.assertNotIn("socket_cur_current", X_train.columns)
+        self.assertLess(X_train.index.max(), X_val.index.min())
+        self.assertLess(X_val.index.max(), X_test.index.min())
+
+    def test_rechaza_proporciones_invalidas(self):
+        with self.assertRaises(ValueError):
+            preparar_particiones(datos_ejemplo(), proporciones=(0.7, 0.2, 0.2))
+
+    def test_carga_datos_ordena_fechas(self):
+        datos = datos_ejemplo(5).iloc[::-1]
+        with tempfile.TemporaryDirectory() as carpeta:
+            ruta = Path(carpeta) / "datos.csv"
+            datos.to_csv(ruta, index=False)
+            cargados = cargar_datos_originales(ruta)
+        self.assertTrue(cargados["createdAt"].is_monotonic_increasing)
+
+    def test_carga_particiones_mantiene_esquema(self):
+        datos = crear_caracteristicas(datos_ejemplo())
+        datos["ocupado"] = (datos["ground_truth"] > 0).astype(int)
+        with tempfile.TemporaryDirectory() as carpeta:
+            ruta = Path(carpeta)
+            datos.iloc[:12].to_csv(ruta / "train.csv", index=False)
+            datos.iloc[12:16].to_csv(ruta / "validation.csv", index=False)
+            datos.iloc[16:].to_csv(ruta / "test.csv", index=False)
+            X_train, X_val, X_test, y_train, y_val, y_test = cargar_particiones(ruta)
+        self.assertEqual((len(X_train), len(X_val), len(X_test)), (12, 4, 4))
+        self.assertEqual(list(X_train.columns), list(X_val.columns))
+        self.assertEqual(list(X_val.columns), list(X_test.columns))
+        self.assertTrue(all(y.dtype.kind in "iu" for y in (y_train, y_val, y_test)))
+
+
+if __name__ == "__main__":
+    unittest.main()
