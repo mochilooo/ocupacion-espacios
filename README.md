@@ -43,3 +43,16 @@ Los CSV originales, preparados, los modelos entrenados y los resultados locales 
 La variable objetivo es binaria: vacío (0) y ocupado (1 o más). Debido al desequilibrio de clases, se prioriza Average Precision y se acompañan los resultados de precision, recall, F1, ROC-AUC y matriz de confusión.
 
 Las métricas finales deben obtenerse ejecutando los notebooks en el entorno local. No se incluyen resultados experimentales no verificados.
+
+
+## Pruebas automáticas
+
+Las funciones compartidas de preparación tienen pruebas unitarias en `src/tests/test_preparacion.py`. Comprueban la generación de características, la ausencia de fuga de información futura, las particiones cronológicas, el objetivo binario y la carga de datos.
+
+Para ejecutarlas localmente desde la raíz del repositorio:
+
+```bash
+python -m unittest discover -s src/tests -v
+```
+
+GitHub Actions está configurado en `.github/workflows/tests.yml` para ejecutar estas pruebas en los eventos de push y pull request hacia `main`.
