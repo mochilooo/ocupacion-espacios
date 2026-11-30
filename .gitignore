@@ -1,0 +1,30 @@
+# Archivos del sistema
+.DS_Store
+Thumbs.db
+
+# Entornos y configuracion local
+.venv/
+venv/
+.env
+.env.*
+!.env.example
+
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ipynb_checkpoints/
+
+# Datos: no subir conjuntos de datos ni resultados derivados
+datos/originales/*
+!datos/originales/.gitkeep
+datos/procesados/*
+!datos/procesados/.gitkeep
+
+# Modelos entrenados y archivos generados
+modelos/*
+!modelos/.gitkeep
+
+# Salidas y archivos temporales
+*.log
+*.tmp
