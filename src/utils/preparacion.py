@@ -1,24 +1,63 @@
 """Funciones comunes para preparar los datos del proyecto.
 
-Los CSV generados se guardan localmente en src/data y están excluidos de Git.
+Las particiones y los modelos generados se guardan localmente y están excluidos de Git.
+Las características temporales se calculan cronológicamente y solo utilizan el pasado.
 """
 from pathlib import Path
+
 import numpy as np
 import pandas as pd
 
+
 COLUMNAS_EXCLUIR = {"createdAt", "ground_truth", "ocupado", "socket_cur_current"}
+PROPORCIONES_PARTICION = (0.60, 0.20, 0.20)
+
 
 def cargar_datos_originales(ruta=None):
-    """Carga el CSV original sin modificarlo."""
+    """Carga el CSV original, convierte la fecha a UTC y ordena de forma estable."""
     if ruta is None:
-        ruta = Path(__file__).resolve().parents[1] / "data" / "originales" / "final_dataset_csv.csv"
+        ruta = (
+            Path(__file__).resolve().parents[1]
+            / "data"
+            / "originales"
+            / "final_dataset_csv.csv"
+        )
+
     datos = pd.read_csv(ruta)
-    datos["createdAt"] = pd.to_datetime(datos["createdAt"], utc=True, errors="raise")
-    return datos.sort_values("createdAt").reset_index(drop=True)
+    if "createdAt" not in datos.columns:
+        raise ValueError("El CSV debe contener la columna 'createdAt'.")
+
+    datos["createdAt"] = pd.to_datetime(
+        datos["createdAt"], utc=True, errors="raise"
+    )
+    return (
+        datos.sort_values("createdAt", kind="mergesort")
+        .reset_index(drop=True)
+    )
+
 
 def crear_caracteristicas(datos):
-    """Crea variables temporales y estadísticas usando solo el pasado."""
+    """Crea variables temporales y estadísticas móviles usando solo observaciones anteriores.
+
+    Se ordena cronológicamente de forma estable. Las ventanas se calculan sobre la
+    serie completa antes de dividirla, de modo que las primeras filas de validación
+    y prueba pueden utilizar lecturas históricas anteriores, como ocurriría en una
+    predicción continua en producción. Nunca se utilizan etiquetas futuras.
+    """
+    requeridas = {"createdAt"}
+    faltantes = requeridas.difference(datos.columns)
+    if faltantes:
+        raise ValueError(f"Faltan columnas necesarias: {sorted(faltantes)}")
+
     resultado = datos.copy()
+    resultado["createdAt"] = pd.to_datetime(
+        resultado["createdAt"], utc=True, errors="raise"
+    )
+    resultado = (
+        resultado.sort_values("createdAt", kind="mergesort")
+        .reset_index(drop=True)
+    )
+
     fecha_local = resultado["createdAt"].dt.tz_convert("America/Sao_Paulo")
     minuto = fecha_local.dt.hour * 60 + fecha_local.dt.minute
     dia = fecha_local.dt.dayofweek
@@ -34,7 +73,7 @@ def crear_caracteristicas(datos):
         "pfsense_cur_power", "socket_cur_power"
     ]
     for variable in sensores_cambio:
-        if variable in resultado:
+        if variable in resultado.columns:
             resultado[f"{variable}_cambio"] = resultado[variable].diff()
 
     indice = resultado.set_index("createdAt")
@@ -43,7 +82,7 @@ def crear_caracteristicas(datos):
         "sound", "socket_cur_power"
     ]
     for variable in sensores_ventana:
-        if variable not in indice:
+        if variable not in indice.columns:
             continue
         pasado = indice[variable].shift(1)
         for ventana in ("1min", "5min"):
@@ -53,25 +92,46 @@ def crear_caracteristicas(datos):
             indice[f"{variable}_desv_{ventana}"] = pasado.rolling(
                 ventana, min_periods=2
             ).std()
+
     return indice.reset_index()
 
-def preparar_particiones(datos=None, proporciones=(0.60, 0.20, 0.20)):
+
+def _validar_objetivo(datos):
+    """Comprueba que la etiqueta original se puede convertir en ocupación binaria."""
+    if "ground_truth" not in datos.columns:
+        raise ValueError("El dataset debe contener la columna 'ground_truth'.")
+    objetivo = pd.to_numeric(datos["ground_truth"], errors="raise")
+    if objetivo.isna().any():
+        raise ValueError("La columna 'ground_truth' contiene valores ausentes.")
+    if not np.isfinite(objetivo.to_numpy(dtype=float)).all():
+        raise ValueError("La columna 'ground_truth' contiene valores no finitos.")
+    if (objetivo < 0).any():
+        raise ValueError("La columna 'ground_truth' no puede contener valores negativos.")
+    return objetivo
+
+
+def preparar_particiones(datos=None, proporciones=PROPORCIONES_PARTICION):
     """Devuelve X/y de entrenamiento, validación y prueba en orden temporal."""
     if datos is None:
         datos = cargar_datos_originales()
+
+    if len(proporciones) != 3:
+        raise ValueError("Se necesitan tres proporciones: train, validación y test.")
+    if any((not np.isfinite(p) or p <= 0) for p in proporciones):
+        raise ValueError("Todas las proporciones deben ser positivas y finitas.")
     if not np.isclose(sum(proporciones), 1.0):
         raise ValueError("Las proporciones deben sumar 1.")
+
+    objetivo = _validar_objetivo(datos)
     datos = crear_caracteristicas(datos)
-    datos["ocupado"] = (datos["ground_truth"] > 0).astype(int)
+    datos["ocupado"] = (objetivo.loc[datos.index] > 0).astype(int)
 
     n = len(datos)
     c1 = int(n * proporciones[0])
     c2 = int(n * (proporciones[0] + proporciones[1]))
     bloques = (datos.iloc[:c1], datos.iloc[c1:c2], datos.iloc[c2:])
-    columnas = [
-        c for c in datos.columns
-        if c not in COLUMNAS_EXCLUIR
-    ]
+
+    columnas = [c for c in datos.columns if c not in COLUMNAS_EXCLUIR]
     X_train, X_val, X_test = (
         bloque[columnas].copy() for bloque in bloques
     )
@@ -80,40 +140,76 @@ def preparar_particiones(datos=None, proporciones=(0.60, 0.20, 0.20)):
     )
     return X_train, X_val, X_test, y_train, y_val, y_test
 
+
 def guardar_particiones(carpeta=None):
     """Genera train.csv, validation.csv y test.csv en src/data."""
     if carpeta is None:
         carpeta = Path(__file__).resolve().parents[1] / "data"
     carpeta = Path(carpeta)
     carpeta.mkdir(parents=True, exist_ok=True)
-    datos = crear_caracteristicas(cargar_datos_originales())
-    datos["ocupado"] = (datos["ground_truth"] > 0).astype(int)
+
+    datos = cargar_datos_originales()
+    objetivo = _validar_objetivo(datos)
+    datos = crear_caracteristicas(datos)
+    datos["ocupado"] = (objetivo > 0).astype(int)
+
     n = len(datos)
-    c1, c2 = int(n * 0.60), int(n * 0.80)
-    for nombre, bloque in (
-        ("train.csv", datos.iloc[:c1]),
-        ("validation.csv", datos.iloc[c1:c2]),
-        ("test.csv", datos.iloc[c2:])
-    ):
-        bloque.to_csv(carpeta / nombre, index=False)
-    return {
-        "train": (c1, int(datos.iloc[:c1]["ocupado"].sum())),
-        "validation": (c2-c1, int(datos.iloc[c1:c2]["ocupado"].sum())),
-        "test": (n-c2, int(datos.iloc[c2:]["ocupado"].sum()))
+    c1 = int(n * PROPORCIONES_PARTICION[0])
+    c2 = int(n * (PROPORCIONES_PARTICION[0] + PROPORCIONES_PARTICION[1]))
+    bloques = {
+        "train.csv": datos.iloc[:c1],
+        "validation.csv": datos.iloc[c1:c2],
+        "test.csv": datos.iloc[c2:],
     }
 
+    for nombre, bloque in bloques.items():
+        bloque.to_csv(carpeta / nombre, index=False)
+
+    return {
+        "train": (len(bloques["train.csv"]), int(bloques["train.csv"]["ocupado"].sum())),
+        "validation": (
+            len(bloques["validation.csv"]),
+            int(bloques["validation.csv"]["ocupado"].sum()),
+        ),
+        "test": (len(bloques["test.csv"]), int(bloques["test.csv"]["ocupado"].sum())),
+    }
+
+
 def cargar_particiones(carpeta=None):
-    """Carga los tres CSV locales y devuelve X/y con el mismo esquema."""
+    """Carga las tres particiones y comprueba que mantienen el mismo esquema."""
     if carpeta is None:
         carpeta = Path(__file__).resolve().parents[1] / "data"
     carpeta = Path(carpeta)
-    bloques = [
-        pd.read_csv(carpeta / nombre)
-        for nombre in ("train.csv", "validation.csv", "test.csv")
-    ]
-    objetivo = "ocupado"
-    excluir = COLUMNAS_EXCLUIR | {objetivo}
-    columnas = [c for c in bloques[0].columns if c not in excluir]
-    X_train, X_val, X_test = (b[columnas].copy() for b in bloques)
-    y_train, y_val, y_test = (b[objetivo].astype(int) for b in bloques)
+
+    nombres = ("train.csv", "validation.csv", "test.csv")
+    rutas = [carpeta / nombre for nombre in nombres]
+    faltantes = [str(ruta) for ruta in rutas if not ruta.exists()]
+    if faltantes:
+        raise FileNotFoundError(
+            "No se encuentran las particiones necesarias: " + ", ".join(faltantes)
+        )
+
+    bloques = [pd.read_csv(ruta) for ruta in rutas]
+    columnas_base = list(bloques[0].columns)
+    for nombre, bloque in zip(nombres[1:], bloques[1:]):
+        if list(bloque.columns) != columnas_base:
+            raise ValueError(
+                f"{nombre} no tiene las mismas columnas y el mismo orden que {nombres[0]}."
+            )
+
+    if "ocupado" not in columnas_base:
+        raise ValueError("Las particiones deben contener la columna objetivo 'ocupado'.")
+    if any(bloque["ocupado"].isna().any() for bloque in bloques):
+        raise ValueError("La variable 'ocupado' contiene valores ausentes.")
+    if any(not set(bloque["ocupado"].unique()).issubset({0, 1}) for bloque in bloques):
+        raise ValueError("La variable 'ocupado' debe contener únicamente 0 y 1.")
+
+    excluir = COLUMNAS_EXCLUIR | {"ocupado"}
+    columnas = [c for c in columnas_base if c not in excluir]
+    X_train, X_val, X_test = (
+        bloque[columnas].copy() for bloque in bloques
+    )
+    y_train, y_val, y_test = (
+        bloque["ocupado"].astype(int) for bloque in bloques
+    )
     return X_train, X_val, X_test, y_train, y_val, y_test
