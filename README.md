@@ -67,7 +67,7 @@ La limitación principal es la falta de periodos independientes y representativo
 
 Los CSV originales y preparados, los modelos entrenados y los resultados locales están excluidos de Git. No subas datos ni archivos derivados del conjunto de datos.
 
-Las funciones compartidas de preparación tienen pruebas unitarias en `src/tests/test_preparacion.py`. Para ejecutarlas desde la raíz:
+Las funciones compartidas de preparación tienen pruebas unitarias en `src/tests/test_preparacion.py`. El notebook 03 solo carga entrenamiento y validación; el test histórico no se abre durante la selección. Para ejecutarlas desde la raíz:
 
 ```bash
 python -m unittest discover -s src/tests -v
