@@ -36,7 +36,7 @@ Una hipótesis se considerará respaldada solo si el patrón se observa en los d
 3. Definir `ocupado = 1` cuando `ground_truth > 0`; documentar que se agrupan los niveles originales 1–4.
 4. Mantener el test observado como evaluación histórica cerrada. No volver a consultarlo durante el nuevo ciclo de selección.
 5. Usar cortes cronológicos. No barajar observaciones.
-6. Las diferencias y ventanas móviles deben usar exclusivamente observaciones anteriores (`shift(1))). Calcular contexto histórico anterior al inicio de una ventana es admisible si reproduce el escenario real de inferencia; nunca se usarán observaciones futuras.
+6. Las diferencias y ventanas móviles deben usar exclusivamente observaciones anteriores (`shift(1)`). Calcular contexto histórico anterior al inicio de una ventana es admisible si reproduce el escenario real de inferencia; nunca se usarán observaciones futuras.
 7. Ajustar imputadores, escaladores, selección y modelos exclusivamente con el subconjunto de entrenamiento de cada experimento.
 8. Comparar modelos y familias de variables sobre exactamente las mismas ventanas y métricas.
 9. No eliminar variables por correlación o importancia sin documentar el motivo y contrastar el efecto en validación.
