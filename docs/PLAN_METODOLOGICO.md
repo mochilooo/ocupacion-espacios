@@ -37,7 +37,7 @@ Una hipótesis se considerará respaldada solo si el patrón se observa en los d
 4. Mantener el test observado como evaluación histórica cerrada. No volver a consultarlo durante el nuevo ciclo de selección.
 5. Usar cortes cronológicos. No barajar observaciones.
 6. Las diferencias y ventanas móviles deben usar exclusivamente observaciones anteriores (`shift(1)`). Calcular contexto histórico anterior al inicio de una ventana es admisible si reproduce el escenario real de inferencia; nunca se usarán observaciones futuras.
-7. Ajustar imputadores, escaladores, selección y modelos exclusivamente con el subconjunto de entrenamiento de cada experimento.
+7. Ajustar imputadores, escaladores, selección y modelos exclusivamente con el subconjunto de entrenamiento de cada experimento. El notebook 03 carga únicamente train y validation mediante `cargar_particiones_desarrollo`; no necesita abrir `test.csv`.
 8. Comparar modelos y familias de variables sobre exactamente las mismas ventanas y métricas.
 9. No eliminar variables por correlación o importancia sin documentar el motivo y contrastar el efecto en validación.
 
@@ -96,7 +96,7 @@ Un modelo nuevo no se considerará mejor solo por superar la AP global. Debe:
 1. `01_analisis_exploratorio.ipynb`: comprensión del problema, calidad de datos, análisis temporal, hipótesis y evidencia descriptiva. No se utilizará el test para tomar decisiones.
 2. `02_preparacion_datos.ipynb`: particiones de desarrollo, ingeniería causal, definición de grupos de características y comprobaciones de fuga.
 3. `03_experimentacion_modelos.ipynb`: baselines, experimentos por hipótesis y familias de variables, validación temporal, ajuste y selección.
-4. `04_evaluacion_final.ipynb`: evaluación del experimento histórico ya cerrado y, cuando exista, evaluación de un nuevo conjunto independiente. No se reajustará sobre el test antiguo.
+4. `04_evaluacion_final.ipynb`: informe histórico de solo lectura, sin celdas ejecutables. Una evaluación futura deberá implementarse en un cuaderno separado y utilizar un conjunto independiente nuevo.
 5. `memoria.ipynb`: pregunta, hipótesis, método, experimentos, resultados, discusión y limitaciones.
 
 ## 9. Condición pendiente crítica
