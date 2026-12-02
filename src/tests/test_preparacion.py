@@ -13,6 +13,7 @@ sys.path.insert(0, str(SRC))
 from utils.preparacion import (  # noqa: E402
     cargar_datos_originales,
     cargar_particiones,
+    cargar_particiones_desarrollo,
     crear_caracteristicas,
     preparar_particiones,
 )
@@ -136,6 +137,21 @@ class TestPreparacion(unittest.TestCase):
             datos.to_csv(ruta, index=False)
             cargados = cargar_datos_originales(ruta)
         self.assertTrue(cargados["createdAt"].is_monotonic_increasing)
+
+
+    def test_carga_desarrollo_no_requiere_ni_abre_test(self):
+        datos = crear_caracteristicas(datos_ejemplo())
+        datos["ocupado"] = (datos["ground_truth"] > 0).astype(int)
+        with tempfile.TemporaryDirectory() as carpeta:
+            ruta = Path(carpeta)
+            datos.iloc[:12].to_csv(ruta / "train.csv", index=False)
+            datos.iloc[12:16].to_csv(ruta / "validation.csv", index=False)
+            # No se crea test.csv: el cargador de desarrollo no debe necesitarlo.
+            X_train, X_val, y_train, y_val = cargar_particiones_desarrollo(ruta)
+        self.assertEqual((len(X_train), len(X_val)), (12, 4))
+        self.assertEqual((len(y_train), len(y_val)), (12, 4))
+        self.assertNotIn("ground_truth", X_train.columns)
+        self.assertNotIn("createdAt", X_train.columns)
 
     def test_carga_particiones_mantiene_esquema(self):
         datos = crear_caracteristicas(datos_ejemplo())
