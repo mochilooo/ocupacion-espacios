@@ -1,8 +1,8 @@
 # Datos locales
 
-Copia aquí el archivo original dentro de `originales/final_dataset_csv.csv`.
+Copia el archivo original en `src/data/originales/final_dataset_csv.csv`.
 
-Ejecuta `src/notebooks/00_preparar_datos.ipynb` para generar:
+Ejecuta `src/notebooks/02_preparacion_datos.ipynb` para generar las particiones oficiales:
 - `train.csv`
 - `validation.csv`
 - `test.csv`
