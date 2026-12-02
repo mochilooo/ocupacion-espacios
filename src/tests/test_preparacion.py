@@ -85,6 +85,16 @@ class TestPreparacion(unittest.TestCase):
         self.assertLess(X_train.index.max(), X_val.index.min())
         self.assertLess(X_val.index.max(), X_test.index.min())
 
+    def test_etiquetas_siguen_al_registro_al_ordenar(self):
+        datos = datos_ejemplo()
+        desordenados = datos.iloc[::-1].reset_index(drop=True)
+        X_train, X_val, X_test, y_train, y_val, y_test = preparar_particiones(
+            desordenados, proporciones=(0.6, 0.2, 0.2)
+        )
+        esperado = (datos["ground_truth"] > 0).astype(int).reset_index(drop=True)
+        observado = pd.concat([y_train, y_val, y_test]).reset_index(drop=True)
+        pd.testing.assert_series_equal(observado, esperado, check_names=False)
+
     def test_rechaza_proporciones_invalidas(self):
         with self.assertRaises(ValueError):
             preparar_particiones(datos_ejemplo(), proporciones=(0.7, 0.2, 0.2))
