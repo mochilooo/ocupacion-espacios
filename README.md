@@ -51,7 +51,7 @@ docs/
 3. Ejecuta `01_analisis_exploratorio.ipynb` para comprender los datos, analizar su evolución temporal y formular hipótesis.
 4. Ejecuta `02_preparacion_datos.ipynb` para generar particiones cronológicas, crear variables causales y definir grupos de características.
 5. Ejecuta `03_entrenamiento_modelos.ipynb` para contrastar hipótesis con experimentos comparables, baselines y validación temporal.
-6. Ejecuta `04_evaluacion_final.ipynb` únicamente cuando la selección esté cerrada. El test histórico ya observado no se reutilizará para ajustar decisiones.
+6. `04_evaluacion_final.ipynb` se conserva como registro del experimento histórico; no lo vuelvas a ejecutar para seleccionar modelos. Una evaluación final nueva requerirá datos futuros o un conjunto externo independiente.
 
 Las diferencias y estadísticas móviles deben utilizar exclusivamente observaciones anteriores. Los transformadores y modelos se ajustan solo con los datos de entrenamiento de cada experimento.
 
