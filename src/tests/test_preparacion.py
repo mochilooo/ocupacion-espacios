@@ -62,6 +62,28 @@ class TestPreparacion(unittest.TestCase):
         for columna in columnas[1:]:
             pd.testing.assert_series_equal(a.loc[:9, columna], b.loc[:9, columna])
 
+
+    def test_ventana_temporal_respeta_timestamps_originales(self):
+        # La lectura de t=00:00 no debe entrar en la ventana de un minuto
+        # de t=00:06:30 solo por haber sido desplazada a la fila siguiente.
+        fechas = pd.to_datetime([
+            "2024-01-01T00:00:00Z",
+            "2024-01-01T00:05:45Z",
+            "2024-01-01T00:06:00Z",
+            "2024-01-01T00:06:30Z",
+        ])
+        datos = pd.DataFrame({
+            "createdAt": fechas,
+            "ground_truth": [0, 0, 1, 0],
+            "co2": [10.0, 20.0, 30.0, 40.0],
+        })
+        resultado = crear_caracteristicas(datos)
+        # Para la fila de 00:06:30, la ventana previa de un minuto
+        # contiene 20 y 30; la media correcta es 25.
+        self.assertAlmostEqual(
+            resultado.loc[3, "co2_media_1min"], 25.0
+        )
+
     def test_caracteristicas_ordenan_con_empates_de_fecha_estables(self):
         original = datos_ejemplo(10)
         original.loc[4, "createdAt"] = original.loc[3, "createdAt"]
