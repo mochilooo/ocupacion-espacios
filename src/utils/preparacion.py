@@ -180,6 +180,43 @@ def guardar_particiones(carpeta=None):
     }
 
 
+
+def cargar_particiones_desarrollo(carpeta=None):
+    """Carga solo entrenamiento y validación; no abre el CSV de prueba.
+
+    Esta función se utiliza durante la selección y experimentación para reducir
+    el riesgo de consultar accidentalmente el holdout histórico.
+    """
+    if carpeta is None:
+        carpeta = Path(__file__).resolve().parents[1] / "data"
+    carpeta = Path(carpeta)
+    rutas = [carpeta / "train.csv", carpeta / "validation.csv"]
+    faltantes = [str(ruta) for ruta in rutas if not ruta.exists()]
+    if faltantes:
+        raise FileNotFoundError(
+            "No se encuentran las particiones de desarrollo: " + ", ".join(faltantes)
+        )
+
+    train, validacion = [pd.read_csv(ruta) for ruta in rutas]
+    if list(train.columns) != list(validacion.columns):
+        raise ValueError(
+            "validation.csv no tiene las mismas columnas y el mismo orden que train.csv."
+        )
+    if "ocupado" not in train.columns:
+        raise ValueError("Las particiones deben contener la variable objetivo 'ocupado'.")
+    for nombre, bloque in (("train.csv", train), ("validation.csv", validacion)):
+        if bloque["ocupado"].isna().any():
+            raise ValueError(f"{nombre} contiene etiquetas ausentes.")
+        if not set(bloque["ocupado"].unique()).issubset({0, 1}):
+            raise ValueError(f"{nombre} debe contener únicamente etiquetas 0 y 1.")
+
+    excluir = COLUMNAS_EXCLUIR | {"ocupado"}
+    columnas = [c for c in train.columns if c not in excluir]
+    X_train, X_val = train[columnas].copy(), validacion[columnas].copy()
+    y_train, y_val = train["ocupado"].astype(int), validacion["ocupado"].astype(int)
+    return X_train, X_val, y_train, y_val
+
+
 def cargar_particiones(carpeta=None):
     """Carga las tres particiones y comprueba que mantienen el mismo esquema."""
     if carpeta is None:
