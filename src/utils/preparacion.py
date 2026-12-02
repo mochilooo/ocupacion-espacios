@@ -85,16 +85,15 @@ def crear_caracteristicas(datos):
         if variable not in indice.columns:
             continue
         for ventana in ("1min", "5min"):
-            # Calcular la ventana sobre las marcas temporales originales y
-            # desplazar el resultado una fila: cada registro recibe estadísticas
-            # calculadas hasta la observación anterior, sin reasignar timestamps
-            # antiguos a filas posteriores.
+            # closed="left" excluye la observación actual e incluye solo
+            # lecturas con timestamp en [t - ventana, t). Es causal y respeta
+            # el tiempo real incluso cuando los intervalos son irregulares.
             indice[f"{variable}_media_{ventana}"] = indice[variable].rolling(
-                ventana, min_periods=2
-            ).mean().shift(1)
+                ventana, min_periods=2, closed="left"
+            ).mean()
             indice[f"{variable}_desv_{ventana}"] = indice[variable].rolling(
-                ventana, min_periods=2
-            ).std().shift(1)
+                ventana, min_periods=2, closed="left"
+            ).std()
 
     return indice.reset_index()
 
