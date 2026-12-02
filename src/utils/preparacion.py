@@ -122,9 +122,11 @@ def preparar_particiones(datos=None, proporciones=PROPORCIONES_PARTICION):
     if not np.isclose(sum(proporciones), 1.0):
         raise ValueError("Las proporciones deben sumar 1.")
 
+    datos = datos.copy()
     objetivo = _validar_objetivo(datos)
+    datos["ocupado"] = (objetivo.to_numpy() > 0).astype(int)
+    # La etiqueta se ordena junto con su observación durante el feature engineering.
     datos = crear_caracteristicas(datos)
-    datos["ocupado"] = (objetivo.loc[datos.index] > 0).astype(int)
 
     n = len(datos)
     c1 = int(n * proporciones[0])
@@ -150,8 +152,8 @@ def guardar_particiones(carpeta=None):
 
     datos = cargar_datos_originales()
     objetivo = _validar_objetivo(datos)
+    datos["ocupado"] = (objetivo.to_numpy() > 0).astype(int)
     datos = crear_caracteristicas(datos)
-    datos["ocupado"] = (objetivo > 0).astype(int)
 
     n = len(datos)
     c1 = int(n * PROPORCIONES_PARTICION[0])
