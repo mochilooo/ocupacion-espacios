@@ -1,6 +1,27 @@
-# Ocupación de espacios
+# Detección de ocupación de espacios
 
-Proyecto de Machine Learning para detectar si un espacio está ocupado a partir de sensores ambientales y eléctricos.
+Proyecto de Machine Learning para estudiar si la ocupación de un espacio puede detectarse a partir de sensores ambientales y eléctricos, y evaluar la estabilidad de esa detección a lo largo del tiempo.
+
+## Pregunta de investigación
+
+¿Hasta qué punto es posible detectar la ocupación de un espacio mediante sensores ambientales y eléctricos, y con qué estabilidad se mantiene esa capacidad cuando cambia el periodo temporal?
+
+El proyecto sigue un proceso de investigación: análisis exploratorio, formulación de hipótesis, diseño de experimentos, comparación de modelos y evaluación crítica de los resultados. No se busca maximizar una métrica aislada.
+
+## Hipótesis
+
+El plan metodológico define seis hipótesis contrastables:
+
+- H1. Las señales de iluminación contienen información predictiva sobre la ocupación.
+- H2. Las variables eléctricas aportan información predictiva.
+- H3. Los interruptores están asociados a la etiqueta, pero su utilidad puede cambiar con el tiempo.
+- H4. La combinación de familias de sensores aporta información complementaria.
+- H5. La prevalencia de ocupación y/o el comportamiento de las señales cambia con el tiempo.
+- H6. Las variables temporales y dinámicas mejoran la detección frente a lecturas instantáneas.
+
+Las hipótesis son preguntas de investigación, no conclusiones. Cada una debe contrastarse con análisis descriptivo y experimentos en datos de desarrollo.
+
+Consulta [docs/PLAN_METODOLOGICO.md](docs/PLAN_METODOLOGICO.md) para el protocolo, las salvaguardas contra fuga de información y los criterios de mejora.
 
 ## Estructura
 
@@ -17,31 +38,34 @@ src/
 │   ├── 02_preparacion_datos.ipynb
 │   ├── 03_entrenamiento_modelos.ipynb
 │   └── 04_evaluacion_final.ipynb
-├── model/
-│   └── production/        # Modelo final listo para uso
-└── memoria.ipynb          # Memoria resumida del proyecto
+├── model/                 # Modelos y configuraciones locales
+└── memoria.ipynb
+docs/
+└── PLAN_METODOLOGICO.md
 ```
 
-## Orden de ejecución
+## Orden de trabajo
 
 1. Coloca el CSV original en `src/data/originales/final_dataset_csv.csv`.
 2. Instala las dependencias desde la raíz: `pip install -r requirements.txt`.
-3. Ejecuta `01_analisis_exploratorio.ipynb` para cargar y comprender los datos, definir el objetivo y realizar el análisis exploratorio.
-4. Ejecuta `02_preparacion_datos.ipynb`. Genera las particiones cronológicas locales y trabaja la ingeniería y selección de características.
-5. Ejecuta `03_entrenamiento_modelos.ipynb` para comparar modelos y ajustar hiperparámetros utilizando entrenamiento y validación. Revisa también los diagnósticos temporales de los apartados 19.3.1–19.3.4, incluida la ablación de interruptores e iluminación. No cierres la selección si aparecen cambios de régimen sin explicar.
-6. Ejecuta `04_evaluacion_final.ipynb` una sola vez, cuando la selección esté cerrada y hayas revisado los diagnósticos. El cuaderno exige el archivo local `src/model/parametros_ajustados.json`, generado en el bloque 18 del notebook 03; no sustituye silenciosamente los hiperparámetros ajustados por valores predeterminados. Evalúa sobre test y guarda el modelo y su configuración en `src/model/production/`.
+3. Ejecuta `01_analisis_exploratorio.ipynb` para comprender los datos, analizar su evolución temporal y formular hipótesis.
+4. Ejecuta `02_preparacion_datos.ipynb` para generar particiones cronológicas, crear variables causales y definir grupos de características.
+5. Ejecuta `03_entrenamiento_modelos.ipynb` para contrastar hipótesis con experimentos comparables, baselines y validación temporal.
+6. Ejecuta `04_evaluacion_final.ipynb` únicamente cuando la selección esté cerrada. El test histórico ya observado no se reutilizará para ajustar decisiones.
 
-La división es cronológica: 60 % entrenamiento, 20 % validación y 20 % prueba final. Las características móviles se calculan usando únicamente observaciones anteriores. La prueba final no se utiliza para elegir variables, modelos ni umbrales.
+Las diferencias y estadísticas móviles deben utilizar exclusivamente observaciones anteriores. Los transformadores y modelos se ajustan solo con los datos de entrenamiento de cada experimento.
+
+## Estado y limitaciones conocidas
+
+El conjunto contiene 230.976 observaciones y 22 columnas, aproximadamente entre el 4 de diciembre de 2023 y el 16 de enero de 2024. La variable objetivo agrupa `ground_truth` en vacío (0) y ocupado (>0), con un fuerte desequilibrio de clases.
+
+El experimento anterior obtuvo métricas globales elevadas en test, pero 159 de sus 162 observaciones positivas se concentraron en el último de cuatro bloques cronológicos. Por ello, ese resultado no demuestra generalización temporal estable. Se conserva como resultado histórico, sin volver a utilizarlo para seleccionar variables, modelos, hiperparámetros o umbrales.
+
+La limitación principal es la falta de periodos independientes y representativos. Para demostrar generalización será necesario obtener nuevos datos y verificar el significado físico y la disponibilidad de los sensores en el escenario de uso.
+
+## Datos y reproducibilidad
 
 Los CSV originales y preparados, los modelos entrenados y los resultados locales están excluidos de Git. No subas datos ni archivos derivados del conjunto de datos.
-
-## Objetivo y evaluación
-
-La variable objetivo es binaria: vacío (0) y ocupado (1 o más). Debido al desequilibrio de clases, se prioriza Average Precision y se acompañan los resultados de precision, recall, F1, ROC-AUC y matriz de confusión.
-
-Las métricas finales deben obtenerse ejecutando los notebooks en el entorno local. No se incluyen resultados experimentales no verificados.
-
-## Pruebas automáticas
 
 Las funciones compartidas de preparación tienen pruebas unitarias en `src/tests/test_preparacion.py`. Para ejecutarlas desde la raíz:
 
