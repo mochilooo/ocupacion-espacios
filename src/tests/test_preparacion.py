@@ -49,6 +49,7 @@ class TestPreparacion(unittest.TestCase):
         }
         self.assertTrue(esperadas.issubset(resultado.columns))
         self.assertEqual(len(resultado), 20)
+        self.assertTrue(resultado["createdAt"].is_monotonic_increasing)
 
     def test_caracteristicas_no_usan_observaciones_futuras(self):
         original = datos_ejemplo()
@@ -60,6 +61,14 @@ class TestPreparacion(unittest.TestCase):
         pd.testing.assert_series_equal(a.loc[:9, columnas[0]], b.loc[:9, columnas[0]])
         for columna in columnas[1:]:
             pd.testing.assert_series_equal(a.loc[:9, columna], b.loc[:9, columna])
+
+    def test_caracteristicas_ordenan_con_empates_de_fecha_estables(self):
+        original = datos_ejemplo(10)
+        original.loc[4, "createdAt"] = original.loc[3, "createdAt"]
+        desordenado = original.iloc[::-1].reset_index(drop=True)
+        resultado = crear_caracteristicas(desordenado)
+        self.assertTrue(resultado["createdAt"].is_monotonic_increasing)
+        self.assertEqual(len(resultado), len(original))
 
     def test_particiones_temporales_y_objetivo_binario(self):
         X_train, X_val, X_test, y_train, y_val, y_test = preparar_particiones(
@@ -79,6 +88,14 @@ class TestPreparacion(unittest.TestCase):
     def test_rechaza_proporciones_invalidas(self):
         with self.assertRaises(ValueError):
             preparar_particiones(datos_ejemplo(), proporciones=(0.7, 0.2, 0.2))
+        with self.assertRaises(ValueError):
+            preparar_particiones(datos_ejemplo(), proporciones=(0.6, 0.4, 0.0))
+
+    def test_rechaza_etiquetas_ausentes(self):
+        datos = datos_ejemplo()
+        datos.loc[3, "ground_truth"] = None
+        with self.assertRaises(ValueError):
+            preparar_particiones(datos)
 
     def test_carga_datos_ordena_fechas(self):
         datos = datos_ejemplo(5).iloc[::-1]
@@ -101,6 +118,19 @@ class TestPreparacion(unittest.TestCase):
         self.assertEqual(list(X_train.columns), list(X_val.columns))
         self.assertEqual(list(X_val.columns), list(X_test.columns))
         self.assertTrue(all(y.dtype.kind in "iu" for y in (y_train, y_val, y_test)))
+
+    def test_carga_particiones_rechaza_esquema_distinto(self):
+        datos = crear_caracteristicas(datos_ejemplo())
+        datos["ocupado"] = (datos["ground_truth"] > 0).astype(int)
+        with tempfile.TemporaryDirectory() as carpeta:
+            ruta = Path(carpeta)
+            datos.iloc[:12].to_csv(ruta / "train.csv", index=False)
+            datos.iloc[12:16].drop(columns=["co2"]).to_csv(
+                ruta / "validation.csv", index=False
+            )
+            datos.iloc[16:].to_csv(ruta / "test.csv", index=False)
+            with self.assertRaises(ValueError):
+                cargar_particiones(ruta)
 
 
 if __name__ == "__main__":
