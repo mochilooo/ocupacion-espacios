@@ -39,10 +39,10 @@ def cargar_datos_originales(ruta=None):
 def crear_caracteristicas(datos):
     """Crea variables temporales y estadísticas móviles usando solo observaciones anteriores.
 
-    Se ordena cronológicamente de forma estable. Las ventanas se calculan sobre la
-    serie completa antes de dividirla, de modo que las primeras filas de validación
-    y prueba pueden utilizar lecturas históricas anteriores, como ocurriría en una
-    predicción continua en producción. Nunca se utilizan etiquetas futuras.
+    Se ordena cronológicamente de forma estable. Las ventanas usan intervalos
+    [t - ventana, t), excluyen la observación actual y respetan timestamps
+    irregulares. Se calculan antes de dividir para conservar el contexto histórico
+    anterior a cada partición, sin utilizar observaciones ni etiquetas futuras.
     """
     requeridas = {"createdAt"}
     faltantes = requeridas.difference(datos.columns)
