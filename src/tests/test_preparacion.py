@@ -85,6 +85,24 @@ class TestPreparacion(unittest.TestCase):
             resultado.loc[3, "co2_media_1min"], 25.0
         )
 
+
+    def test_ventana_no_reutiliza_lecturas_que_quedan_fuera_del_intervalo(self):
+        fechas = pd.to_datetime([
+            "2024-01-01T00:00:00Z",
+            "2024-01-01T00:04:30Z",
+            "2024-01-01T00:05:00Z",
+            "2024-01-01T00:06:30Z",
+        ])
+        datos = pd.DataFrame({
+            "createdAt": fechas,
+            "ground_truth": [0, 0, 1, 0],
+            "co2": [10.0, 20.0, 30.0, 40.0],
+        })
+        resultado = crear_caracteristicas(datos)
+        # En t=00:06:30 la ventana [00:05:30, 00:06:30)
+        # no contiene dos lecturas; no debe arrastrar la ventana de t=00:05.
+        self.assertTrue(pd.isna(resultado.loc[3, "co2_media_1min"]))
+
     def test_caracteristicas_ordenan_con_empates_de_fecha_estables(self):
         original = datos_ejemplo(10)
         original.loc[4, "createdAt"] = original.loc[3, "createdAt"]
