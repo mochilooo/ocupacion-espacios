@@ -84,14 +84,17 @@ def crear_caracteristicas(datos):
     for variable in sensores_ventana:
         if variable not in indice.columns:
             continue
-        pasado = indice[variable].shift(1)
         for ventana in ("1min", "5min"):
-            indice[f"{variable}_media_{ventana}"] = pasado.rolling(
+            # Calcular la ventana sobre las marcas temporales originales y
+            # desplazar el resultado una fila: cada registro recibe estadísticas
+            # calculadas hasta la observación anterior, sin reasignar timestamps
+            # antiguos a filas posteriores.
+            indice[f"{variable}_media_{ventana}"] = indice[variable].rolling(
                 ventana, min_periods=2
-            ).mean()
-            indice[f"{variable}_desv_{ventana}"] = pasado.rolling(
+            ).mean().shift(1)
+            indice[f"{variable}_desv_{ventana}"] = indice[variable].rolling(
                 ventana, min_periods=2
-            ).std()
+            ).std().shift(1)
 
     return indice.reset_index()
 
