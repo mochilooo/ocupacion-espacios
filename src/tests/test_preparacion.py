@@ -185,6 +185,55 @@ class TestPreparacion(unittest.TestCase):
         self.assertEqual(list(X_val.columns), list(X_test.columns))
         self.assertTrue(all(y.dtype.kind in "iu" for y in (y_train, y_val, y_test)))
 
+    def test_undersampling_5_a_1_conserva_validacion_y_test(self):
+        from utils.preparacion import (
+            crear_undersampling_entrenamiento,
+            cargar_particiones_desarrollo_undersampled,
+        )
+
+        datos = crear_caracteristicas(datos_ejemplo())
+        datos["ocupado"] = 0
+        datos.loc[[1, 6], "ocupado"] = 1
+        with tempfile.TemporaryDirectory() as carpeta:
+            ruta = Path(carpeta)
+            train = datos.iloc[:12].copy()
+            validacion = datos.iloc[12:16].copy()
+            test = datos.iloc[16:].copy()
+            train.to_csv(ruta / "train.csv", index=False)
+            validacion.to_csv(ruta / "validation.csv", index=False)
+            test.to_csv(ruta / "test.csv", index=False)
+            validacion_original = (ruta / "validation.csv").read_bytes()
+            test_original = (ruta / "test.csv").read_bytes()
+
+            resumen = crear_undersampling_entrenamiento(ruta, 5, 42)
+            balanceado = pd.read_csv(resumen["ruta"])
+            self.assertEqual(
+                int(balanceado["ocupado"].eq(0).sum()),
+                5 * int(balanceado["ocupado"].eq(1).sum()),
+            )
+            self.assertEqual(int(balanceado["ocupado"].sum()), int(train["ocupado"].sum()))
+            self.assertEqual(list(balanceado.columns), list(train.columns))
+            self.assertEqual((ruta / "validation.csv").read_bytes(), validacion_original)
+            self.assertEqual((ruta / "test.csv").read_bytes(), test_original)
+
+            X_train, X_val, y_train, y_val, _ = (
+                cargar_particiones_desarrollo_undersampled(ruta, 5, 42)
+            )
+            self.assertEqual(len(X_train), len(balanceado))
+            self.assertEqual(len(X_val), len(validacion))
+            self.assertEqual(int(y_train.sum()), int(train["ocupado"].sum()))
+            self.assertEqual(int(y_val.sum()), int(validacion["ocupado"].sum()))
+
+    def test_undersampling_rechaza_proporcion_invalida(self):
+        from utils.preparacion import crear_undersampling_entrenamiento
+        datos = crear_caracteristicas(datos_ejemplo())
+        datos["ocupado"] = (datos["ground_truth"] > 0).astype(int)
+        with tempfile.TemporaryDirectory() as carpeta:
+            ruta = Path(carpeta)
+            datos.to_csv(ruta / "train.csv", index=False)
+            with self.assertRaises(ValueError):
+                crear_undersampling_entrenamiento(ruta, 0)
+
     def test_carga_particiones_rechaza_esquema_distinto(self):
         datos = crear_caracteristicas(datos_ejemplo())
         datos["ocupado"] = (datos["ground_truth"] > 0).astype(int)

@@ -254,3 +254,64 @@ def cargar_particiones(carpeta=None):
         bloque["ocupado"].astype(int) for bloque in bloques
     )
     return X_train, X_val, X_test, y_train, y_val, y_test
+
+
+def crear_undersampling_entrenamiento(carpeta=None, proporcion_vacios_por_ocupado=5, random_state=42):
+    """Guarda una copia del entrenamiento con una proporción controlada de clases."""
+    if carpeta is None:
+        carpeta = Path(__file__).resolve().parents[1] / "data"
+    carpeta = Path(carpeta)
+    if not isinstance(proporcion_vacios_por_ocupado, (int, np.integer)) or proporcion_vacios_por_ocupado < 1:
+        raise ValueError("La proporción debe ser un entero positivo.")
+    ruta_train = carpeta / "train.csv"
+    if not ruta_train.exists():
+        raise FileNotFoundError(f"No se encuentra el entrenamiento: {ruta_train}")
+    train = pd.read_csv(ruta_train)
+    if "ocupado" not in train.columns:
+        raise ValueError("train.csv debe contener la columna 'ocupado'.")
+    if train["ocupado"].isna().any() or not set(train["ocupado"].unique()).issubset({0, 1}):
+        raise ValueError("La columna 'ocupado' debe contener únicamente 0 y 1 sin ausentes.")
+    ocupados = train.loc[train["ocupado"].eq(1)]
+    vacios = train.loc[train["ocupado"].eq(0)]
+    if ocupados.empty:
+        raise ValueError("No hay registros ocupados en train.csv.")
+    n_vacios = min(len(vacios), proporcion_vacios_por_ocupado * len(ocupados))
+    vacios_muestreados = vacios.sample(n=n_vacios, random_state=random_state, replace=False)
+    indices = sorted(ocupados.index.tolist() + vacios_muestreados.index.tolist())
+    balanceado = train.loc[indices].reset_index(drop=True)
+    salida = carpeta / "procesados"
+    salida.mkdir(parents=True, exist_ok=True)
+    ruta_salida = salida / f"train_undersampling_{proporcion_vacios_por_ocupado}_1.csv"
+    balanceado.to_csv(ruta_salida, index=False)
+    return {
+        "ruta": ruta_salida,
+        "registros_originales": len(train),
+        "vacios_originales": len(vacios),
+        "ocupados_originales": len(ocupados),
+        "registros_balanceados": len(balanceado),
+        "vacios_balanceados": int(balanceado["ocupado"].eq(0).sum()),
+        "ocupados_balanceados": int(balanceado["ocupado"].eq(1).sum()),
+        "proporcion": proporcion_vacios_por_ocupado,
+        "random_state": random_state,
+    }
+
+
+def cargar_particiones_desarrollo_undersampled(carpeta=None, proporcion_vacios_por_ocupado=5, random_state=42):
+    """Carga el entrenamiento remuestreado y la validación original."""
+    if carpeta is None:
+        carpeta = Path(__file__).resolve().parents[1] / "data"
+    carpeta = Path(carpeta)
+    X_train, X_val, y_train, y_val = cargar_particiones_desarrollo(carpeta)
+    resumen = crear_undersampling_entrenamiento(carpeta, proporcion_vacios_por_ocupado, random_state)
+    train_balanceado = pd.read_csv(resumen["ruta"])
+    excluir = COLUMNAS_EXCLUIR | {"ocupado"}
+    columnas = [c for c in train_balanceado.columns if c not in excluir]
+    if columnas != list(X_train.columns):
+        raise ValueError("El entrenamiento balanceado no conserva el esquema original.")
+    return (
+        train_balanceado[columnas].copy(),
+        X_val,
+        train_balanceado["ocupado"].astype(int),
+        y_val,
+        resumen,
+    )
